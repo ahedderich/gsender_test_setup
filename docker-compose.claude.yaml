@@ -1,0 +1,49 @@
+services:
+  claude:
+    image: registry.ragdoll-balance.ts.net/mf-claude-code:latest
+
+    # Keep STDIN open and allocate a TTY for interactive Claude Code sessions
+    stdin_open: true
+    tty: true
+
+    volumes:
+      # Mount the current directory into /workspace.
+      # Place this docker-compose.yaml in your project root and run from there.
+      # To point at a different path use: PROJECT_DIR=/other/path docker compose run --rm claude
+      - ${PROJECT_DIR:-./}:/workspace
+
+      # Persist Claude Code login credentials and config across container sessions.
+      # Run 'docker compose run --rm claude login' once to authenticate.
+      - claude-config:/home/claude
+
+      # Share the host user's OAuth credentials so the container inherits the host
+      # login without requiring a separate 'claude login'. ~/.claude.json lives at
+      # the home root (not inside ~/.claude/) and holds the OAuth token + account
+      # metadata. Mounted on top of the named volume so only this file comes from
+      # the host; everything else under /home/claude stays container-specific.
+      #- ${HOME}/.claude.json:/home/claude/.claude.json
+
+      # Mount SSH keys so Claude Code can perform git over SSH, access remote hosts, etc.
+      # Remove this if you don't need SSH key access
+      #- ${HOME}/.ssh/id_rsa:/home/claude/.ssh/id_rsa:ro
+
+      # Mount the host Docker socket so Claude Code can run docker commands
+      # against the host Docker engine (build images, run containers, etc.)
+      # The 'claude' user is added to the 'docker' group in the image, but the
+      # group GID must match the host's docker group GID for socket access to work.
+      # If you get permission denied, set DOCKER_GID to your host docker group GID:
+      #   DOCKER_GID=$(getent group docker | cut -d: -f3) docker compose up
+      # - /var/run/docker.sock:/var/run/docker.sock
+
+    environment:
+      # Label shown in the Claude Code statusline to identify the project.
+      PROJECT_LABEL: "gsender cnc"
+
+    # Use the host network stack directly — no NAT, no port mapping needed.
+    # The container shares the host's network interfaces and can reach any
+    # host port or external service as if running natively.
+    network_mode: host
+
+volumes:
+  claude-config:
+    driver: local

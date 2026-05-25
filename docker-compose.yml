@@ -1,0 +1,54 @@
+services:
+  # FluidNC grbl protocol simulator + REST/WebSocket API
+  fluidnc-sim:
+    build: ./fluidnc-simulator/sim
+    container_name: fluidnc-simulator
+    ports:
+      - "23:23"     # grbl TCP (gSender connects here)
+      - "8080:8080" # REST + WebSocket API (simulator-ui connects here)
+    networks:
+      - cnc-network
+    restart: unless-stopped
+
+  # Simulator web UI (Vue 3 / Nuxt 3)
+  simulator-ui:
+    build: ./fluidnc-simulator/ui
+    container_name: fluidnc-simulator-ui
+    ports:
+      - "3000:3000"
+    environment:
+      - NUXT_PUBLIC_API_BASE=http://localhost:8080
+    depends_on:
+      - fluidnc-sim
+    networks:
+      - cnc-network
+    restart: unless-stopped
+
+  # gsender web interface (development mode)
+  gsender:
+    build:
+      context: ./gsender
+      dockerfile: Dockerfile.dev
+    container_name: gsender-dev
+    ports:
+      - "8000:8000"  # Web UI
+      - "5173:5173"  # Vite dev server (if needed)
+    volumes:
+      # Mount source code for hot-reload
+      - ./gsender:/app
+      # Prevent node_modules from being overwritten by host
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      # Optional: pre-configure simulator connection
+      - VIRTUAL_SERIAL_PORT=fluidnc-sim:23
+    command: yarn dev
+    depends_on:
+      - fluidnc-sim
+    networks:
+      - cnc-network
+    restart: unless-stopped
+
+networks:
+  cnc-network:
+    driver: bridge
